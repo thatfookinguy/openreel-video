@@ -1,19 +1,28 @@
 # MarketXyn Studios
 
-Create · Automate · Profit
+**Create · Automate · Profit**
 
 This branch adds the MarketXyn layer on OpenReel:
 
-- Command desk + Operator chat (Modal-ready)
-- Ad Pack, Offer vault, Clip pack, Publish hub
+- **Command desk** + Operator chat (Frank) with local fallback and Modal-ready API
+- **Ad Pack**, Offer vault, Clip pack, Publish hub
 - Story, Page, Digital Products studios
-- packages/affiliate-studio, packages/bedrock-gateway
-- apps/web/server API + modal/operator_app.py
-- engine/ backend (clips, affiliate plan)
+- `packages/affiliate-studio`, `packages/bedrock-gateway`
+- `apps/web/server/mx-api-server.mjs` + `modal/operator_app.py`
+- Engine client bridge for clips / affiliate plan jobs
 
-## Local install
-See `marketxyn-install/` or run INSTALL from the install zip.
+## Run desk
 
-## Branches
+1. Install deps as usual for openreel-video.
+2. Optional API: `node apps/web/server/mx-api-server.mjs` (port 8787).
+3. Point the app at `AppMarketXyn` (see install pack / entry wiring).
+4. Optional cloud: `modal deploy modal/operator_app.py` then set `MX_MODAL_URL`.
+
+## Branch
+
 - `marketxyn-studios` — MarketXyn updates
-- merge into `main` when ready
+- Merge into `main` when ready
+
+## Install zip
+
+See `marketxyn-install` artifacts / `INSTALL.ps1` for a drop-in file overlay.
