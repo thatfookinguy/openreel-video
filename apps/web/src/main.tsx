@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import AppMarketXyn from "./AppMarketXyn";
 import "./index.css";
 import { AppProviders } from "./components/AppProviders";
 import { registerServiceWorker } from "./services/service-worker";
@@ -31,6 +32,21 @@ if (import.meta.env.VITE_OPENREEL_E2E === "1") {
 const isDesktop =
   typeof window !== "undefined" && window.openreel?.platform === "desktop";
 
+/** MarketXyn product shell is default on web. Opt out with ?openreel=1 or localStorage mx_shell=openreel. */
+function useMarketXynShell(): boolean {
+  if (typeof window === "undefined") return true;
+  if (isDesktop) return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("openreel") === "1") return false;
+  if (params.get("mx") === "0") return false;
+  try {
+    if (localStorage.getItem("mx_shell") === "openreel") return false;
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
+
 // Desktop native decode, path hydration and the ffmpeg export backend are desktop-only, so they load as a
 // separate chunk instead of sitting in the web entry. The first render waits for them (in parallel with the
 // DesktopApp chunk, see renderApplication), so no import, decode or export can start before they are installed.
@@ -58,11 +74,6 @@ const desktopNativeReady: Promise<void> = !isDesktop
 
 // Hosted audio plugins (desktop): report plugins a project uses that this computer lacks, whenever a project opens.
 if (isDesktop) void import("./services/native-plugin-report").then((report) => report.startNativePluginReport());
-
-// The editor chunk (1.6 MB) and engine init are warmed by DesktopApp's idle callback
-// once the welcome screen is mounted. Queueing them here instead made the editor
-// chunk's synchronous evaluation compete with (and delay) the welcome screen's first
-// render by ~300 ms on a cold launch.
 
 registerServiceWorker().then((registration) => {
   if (registration) {
@@ -99,16 +110,11 @@ async function renderApplication(): Promise<void> {
     await renderCompositionWindow(compositionId);
     return;
   }
-  // Desktop: resolve the (tiny) DesktopApp chunk BEFORE the first render instead of
-  // suspending on React.lazy. A Suspense fallback that has already committed makes
-  // React hold the resolved content back until 300 ms after the fallback appeared,
-  // which showed up as ~250 ms of dead time between chunk arrival and the welcome
-  // screen on a cold launch.
-  let application: React.ReactNode = <App />;
+
+  let application: React.ReactNode;
+
   if (isDesktop) {
     const loadDesktopApp = () => import("./desktop/DesktopApp");
-    // A failed chunk fetch must not leave a blank window: retry once, then fall back to the
-    // lazy/Suspense path so the failure surfaces through React like it did before.
     const [module] = await Promise.all([
       loadDesktopApp()
         .catch(() => new Promise<void>((resolve) => setTimeout(resolve, 400)).then(loadDesktopApp))
@@ -125,6 +131,11 @@ async function renderApplication(): Promise<void> {
         </React.Suspense>
       );
     }
+  } else if (useMarketXynShell()) {
+    // MarketXyn Studios — phone desk first (Operator, Clip, Brand, Ad Pack)
+    application = <AppMarketXyn />;
+  } else {
+    application = <App />;
   }
 
   performance.mark("openreel:first-render");
