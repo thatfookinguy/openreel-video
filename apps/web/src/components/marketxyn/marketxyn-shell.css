@@ -15,7 +15,12 @@
   --mx-font: "DM Sans", system-ui, sans-serif;
   --mx-mono: "JetBrains Mono", ui-monospace, monospace;
   --mx-tabbar-h: 64px;
+
+  /* Safe area — requires viewport-fit=cover in index.html */
+  --mx-safe-top: env(safe-area-inset-top, 0px);
+  --mx-safe-right: env(safe-area-inset-right, 0px);
   --mx-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mx-safe-left: env(safe-area-inset-left, 0px);
 }
 
 .mx-shell {
@@ -25,6 +30,9 @@
   background: var(--mx-bg);
   color: var(--mx-text);
   font-family: var(--mx-font);
+  /* Desktop: respect left/right notches if any (rare); phone media tightens further */
+  padding-left: var(--mx-safe-left);
+  padding-right: var(--mx-safe-right);
 }
 
 .mx-rail {
@@ -33,6 +41,7 @@
   background: var(--mx-panel);
   border-right: 1px solid var(--mx-line);
   padding: 16px 12px;
+  padding-top: calc(16px + var(--mx-safe-top));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -88,7 +97,13 @@
 }
 .mx-rail-icon { width: 1.25em; text-align: center; opacity: 0.9; }
 
-.mx-main { flex: 1; min-width: 0; overflow: auto; }
+.mx-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  /* Top safe area for status bar / notch when no side rail padding applies to content */
+  padding-top: var(--mx-safe-top);
+}
 .mx-main-inner { padding: 24px 28px 48px; max-width: 1100px; }
 
 /* Home / desk */
@@ -252,7 +267,7 @@
   font-size: 13px;
 }
 
-/* Boot */
+/* Boot — full bleed under status bar, content inset */
 .mx-boot {
   position: fixed;
   inset: 0;
@@ -261,6 +276,11 @@
   display: grid;
   place-items: center;
   transition: opacity 0.4s ease;
+  padding:
+    calc(12px + var(--mx-safe-top))
+    calc(12px + var(--mx-safe-right))
+    calc(12px + var(--mx-safe-bottom))
+    calc(12px + var(--mx-safe-left));
 }
 .mx-boot--out { opacity: 0; pointer-events: none; }
 .mx-boot-stage { position: relative; width: min(420px, 90vw); }
@@ -358,6 +378,9 @@
 @media (max-width: 800px) {
   .mx-shell {
     flex-direction: column;
+    /* Shell already has L/R safe; keep edge-to-edge bg under status bar */
+    padding-left: 0;
+    padding-right: 0;
   }
 
   .mx-shell--phone .mx-rail--side {
@@ -367,7 +390,11 @@
   .mx-main {
     flex: 1;
     min-height: 0;
+    /* Top: notch/status; bottom: tab bar + home indicator */
+    padding-top: var(--mx-safe-top);
     padding-bottom: calc(var(--mx-tabbar-h) + var(--mx-safe-bottom) + 8px);
+    padding-left: var(--mx-safe-left);
+    padding-right: var(--mx-safe-right);
   }
 
   .mx-main-inner {
@@ -393,7 +420,7 @@
 
   .mx-operator-thread { max-height: 220px; }
 
-  /* Bottom tab bar */
+  /* Bottom tab bar — full width under gesture bar; content inset by safe areas */
   .mx-tabbar {
     display: flex;
     position: fixed;
@@ -401,8 +428,12 @@
     right: 0;
     bottom: 0;
     z-index: 100;
+    box-sizing: border-box;
     height: calc(var(--mx-tabbar-h) + var(--mx-safe-bottom));
-    padding: 6px 4px calc(6px + var(--mx-safe-bottom));
+    padding-top: 6px;
+    padding-bottom: calc(6px + var(--mx-safe-bottom));
+    padding-left: calc(4px + var(--mx-safe-left));
+    padding-right: calc(4px + var(--mx-safe-right));
     background: var(--mx-panel);
     border-top: 1px solid var(--mx-line);
     justify-content: space-around;
@@ -439,14 +470,17 @@
     max-width: 100%;
   }
 
-  /* More sheet */
+  /* More sheet — inset so cards clear notch, sides, and tab bar */
   .mx-more-sheet {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 110;
     background: rgba(0, 0, 0, 0.55);
-    padding: 12px 12px calc(var(--mx-tabbar-h) + var(--mx-safe-bottom) + 12px);
+    padding-top: calc(12px + var(--mx-safe-top));
+    padding-right: calc(12px + var(--mx-safe-right));
+    padding-bottom: calc(var(--mx-tabbar-h) + var(--mx-safe-bottom) + 12px);
+    padding-left: calc(12px + var(--mx-safe-left));
     overflow: auto;
   }
   .mx-more-sheet-inner {
