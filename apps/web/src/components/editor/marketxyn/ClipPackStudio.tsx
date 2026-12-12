@@ -6,6 +6,11 @@ import {
   videoUrlForJob,
   type JobStatus,
 } from "../../lib/mx-engine/client";
+import {
+  clipsOf,
+  getActiveBrand,
+  type BrandKit,
+} from "../../lib/brand/store";
 
 const PREFILL_KEY = "mx_desk_prompt";
 
@@ -36,12 +41,16 @@ function splitLines(text: string): string[] {
 }
 
 function operatorUrl(): string {
-  if (typeof window === "undefined") return "/mx-api/operator";
-  return localStorage.getItem("mx_operator_url") || "/mx-api/operator";
+  if (typeof window === "undefined") return "http://127.0.0.1:8787/operator";
+  return (
+    localStorage.getItem("mx_operator_url") ||
+    "http://127.0.0.1:8787/operator"
+  );
 }
 
-/** Ask Frank / OpenRouter via mx-api-server; null if offline */
-async function askAi(prompt: string): Promise<{ reply: string; backend?: string } | null> {
+async function askAi(
+  prompt: string,
+): Promise<{ reply: string; backend?: string } | null> {
   try {
     const res = await fetch(operatorUrl(), {
       method: "POST",
@@ -74,7 +83,8 @@ function localCheckFit(
   for (const req of lookingFor) {
     const key = req.toLowerCase();
     const words = key.split(/\s+/).filter((w) => w.length > 2);
-    const matched = ideaL.includes(key) || words.some((w) => ideaL.includes(w));
+    const matched =
+      ideaL.includes(key) || words.some((w) => ideaL.includes(w));
     if (matched) hits.push(req);
     else gaps.push(req);
   }
@@ -98,7 +108,9 @@ function localCheckFit(
   if (violations.length)
     reasons.push(`Conflicts with not-accepted: ${violations.join("; ")}`);
   if (!lookingFor.length && !notAccepted.length)
-    reasons.push("No brief constraints — paste requirements for a stricter check.");
+    reasons.push(
+      "No brief constraints — paste requirements or set Brand kit defaults.",
+    );
 
   let refinedIdea = idea.trim();
   if (gaps.length)
@@ -113,6 +125,7 @@ function localInventIdea(
   lookingFor: string[],
   notAccepted: string[],
   topic: string,
+  brandName?: string,
 ): string {
   const want = lookingFor.length
     ? lookingFor.slice(0, 5).join(", ")
@@ -120,9 +133,9 @@ function localInventIdea(
   const avoid = notAccepted.length
     ? `Avoid: ${notAccepted.slice(0, 5).join(", ")}.`
     : "Avoid cluttered text and weak openers.";
-  const seed = topic.trim() || "this niche";
+  const seed = topic.trim() || brandName || "this niche";
   return [
-    `Concept: 3-beat short about ${seed}.`,
+    `Concept: 3-beat short about ${seed}${brandName ? ` for ${brandName}` : ""}.`,
     `Open on the pain in under 2s, then one proof moment, end on a single CTA.`,
     `Must feel: ${want}.`,
     avoid,
@@ -131,7 +144,6 @@ function localInventIdea(
 }
 
 function parseFitFromAi(reply: string, idea: string): FitResult | null {
-  // Prefer JSON block from the model
   try {
     const start = reply.indexOf("{");
     const end = reply.lastIndexOf("}");
@@ -148,7 +160,9 @@ function parseFitFromAi(reply: string, idea: string): FitResult | null {
         return {
           fits: Boolean(j.fits ?? (j.score ?? 0) >= 55),
           score: Math.max(0, Math.min(100, Number(j.score ?? 50))),
-          reasons: Array.isArray(j.reasons) ? j.reasons.map(String) : [reply.slice(0, 280)],
+          reasons: Array.isArray(j.reasons)
+            ? j.reasons.map(String)
+            : [reply.slice(0, 280)],
           gaps: Array.isArray(j.gaps) ? j.gaps.map(String) : [],
           refinedIdea: String(j.refinedIdea || j.refined_idea || idea),
           backend: "openrouter",
@@ -165,10 +179,12 @@ function suggestSources(
   idea: string,
   lookingFor: string[],
   sourceUrl: string,
+  brand: BrandKit | null,
 ): SourceHit[] {
   const tag = lookingFor[0] || "highlight";
   const base = sourceUrl.trim();
   const hits: SourceHit[] = [];
+
   if (base) {
     hits.push({
       id: "src-primary",
@@ -178,6 +194,18 @@ function suggestSources(
       durationHint: "full",
     });
   }
+
+  const brandClips = clipsOf(brand);
+  for (const c of brandClips.slice(0, 4)) {
+    hits.push({
+      id: `brand-${c.id}`,
+      title: `Brand clip: ${c.name}`,
+      url: c.src.startsWith("data:") ? c.src : c.src,
+      why: `${brand?.name || "Brand"} library clip — use for product / logo moments.`,
+      durationHint: "brand",
+    });
+  }
+
   hits.push(
     {
       id: "src-broll",
@@ -203,16 +231,13 @@ function suggestSources(
   return hits;
 }
 
-async function pasteInto(
-  setter: (v: string) => void,
-  current: string,
-) {
+async function pasteInto(setter: (v: string) => void, current: string) {
   try {
     const text = await navigator.clipboard.readText();
     if (!text?.trim()) return;
     setter(current.trim() ? current.trim() + "\n" + text.trim() : text.trim());
   } catch {
-    // Clipboard blocked — user can still Ctrl/Cmd+V into the field
+    /* clipboard blocked */
   }
 }
 
@@ -222,6 +247,7 @@ export function ClipPackStudio() {
   const [uploadName, setUploadName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [brand, setBrand] = useState<BrandKit | null>(() => getActiveBrand());
   const [lookingFor, setLookingFor] = useState("");
   const [notAccepted, setNotAccepted] = useState("");
   const [notes, setNotes] = useState("");
@@ -239,23 +265,55 @@ export function ClipPackStudio() {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
+  const brandPrefillDone = useRef(false);
 
   const reqList = useMemo(() => splitLines(lookingFor), [lookingFor]);
   const banList = useMemo(() => splitLines(notAccepted), [notAccepted]);
 
   useEffect(() => {
+    const active = getActiveBrand();
+    setBrand(active);
+
+    if (!brandPrefillDone.current && active) {
+      brandPrefillDone.current = true;
+      if (active.lookingFor) setLookingFor(active.lookingFor);
+      if (active.notAccepted) setNotAccepted(active.notAccepted);
+      if (active.voice && !notes) {
+        setNotes(
+          [active.name, active.tagline, active.voice].filter(Boolean).join(" — "),
+        );
+      }
+    }
+
     try {
       const text = sessionStorage.getItem(PREFILL_KEY) || "";
       const u = extractUrl(text);
       if (u) setVideoUrl(u);
-      else if (text && text.length < 200) setNotes(text);
+      else if (text && text.length < 200 && !notes) setNotes(text);
     } catch {
       /* ignore */
     }
+
     return () => {
       if (pollRef.current) window.clearInterval(pollRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const reloadBrandDefaults = () => {
+    const active = getActiveBrand();
+    setBrand(active);
+    if (!active) {
+      setAiNote("No active brand — open Brand kit and set one active.");
+      return;
+    }
+    if (active.lookingFor) setLookingFor(active.lookingFor);
+    if (active.notAccepted) setNotAccepted(active.notAccepted);
+    setNotes(
+      [active.name, active.tagline, active.voice].filter(Boolean).join(" — "),
+    );
+    setAiNote(`Loaded defaults from brand: ${active.name}`);
+  };
 
   const onFile = (file: File | null) => {
     if (!file) return;
@@ -267,26 +325,36 @@ export function ClipPackStudio() {
     setAiBusy(true);
     setAiNote(null);
     setFit(null);
-    const topic = notes || uploadName || videoUrl || "the product";
+    const topic = notes || uploadName || videoUrl || brand?.name || "the product";
     const prompt = [
       "You are a short-form video creative director for MarketXyn Clip Pack.",
+      brand?.name ? `Active brand: ${brand.name}.` : "",
+      brand?.voice ? `Brand voice: ${brand.voice}` : "",
       "Write ONE concrete clip concept (4–8 sentences) for a vertical short.",
       "Include: hook, middle proof, CTA, and format notes.",
       "Requirements (MUST cover):",
-      reqList.length ? reqList.map((r) => `- ${r}`).join("\n") : "- strong hook, clear payoff",
+      reqList.length
+        ? reqList.map((r) => `- ${r}`).join("\n")
+        : "- strong hook, clear payoff",
       "Not accepted (MUST avoid):",
-      banList.length ? banList.map((r) => `- ${r}`).join("\n") : "- weak intros, cluttered text",
+      banList.length
+        ? banList.map((r) => `- ${r}`).join("\n")
+        : "- weak intros, cluttered text",
       `Topic / notes: ${topic}`,
       "Reply with the concept only — no JSON, no preamble.",
-    ].join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     const ai = await askAi(prompt);
     if (ai?.reply) {
       setIdea(ai.reply);
       setAiNote(`Idea via ${ai.backend || "AI"}`);
     } else {
-      setIdea(localInventIdea(reqList, banList, topic));
-      setAiNote("AI offline — local idea. Set OPENROUTER_API_KEY on mx-api-server for model ideas.");
+      setIdea(localInventIdea(reqList, banList, topic, brand?.name));
+      setAiNote(
+        "AI offline — local idea. Run: OPENROUTER_API_KEY=… node apps/web/server/mx-api-server.mjs",
+      );
     }
     setAiBusy(false);
     setStep("idea");
@@ -299,6 +367,7 @@ export function ClipPackStudio() {
 
     const prompt = [
       "You are a brief-compliance checker for short-form clip projects (Clipster-style).",
+      brand?.name ? `Brand: ${brand.name}` : "",
       "Score whether the IDEA fits REQUIREMENTS and avoids NOT ACCEPTED.",
       "Return ONLY JSON (no markdown):",
       '{"fits":boolean,"score":0-100,"reasons":["..."],"gaps":["missing requirements"],"refinedIdea":"improved idea text"}',
@@ -308,7 +377,9 @@ export function ClipPackStudio() {
       banList.length ? banList.map((r) => `- ${r}`).join("\n") : "(none)",
       "IDEA:",
       idea.trim(),
-    ].join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     const ai = await askAi(prompt);
     let result: FitResult | null = null;
@@ -326,7 +397,7 @@ export function ClipPackStudio() {
     setFit(result);
     setAiNote(
       result.backend?.includes("local") && !ai
-        ? "Fit-check local (start API + OPENROUTER_API_KEY for AI scoring)."
+        ? "Fit-check local (start mx-api-server + OPENROUTER_API_KEY for AI)."
         : `Fit-check via ${result.backend || "AI"}`,
     );
     setAiBusy(false);
@@ -336,7 +407,7 @@ export function ClipPackStudio() {
   const acceptIdeaAndFind = () => {
     const result = fit || localCheckFit(idea, reqList, banList);
     setFit(result);
-    setSources(suggestSources(idea, reqList, videoUrl));
+    setSources(suggestSources(idea, reqList, videoUrl, brand));
     setStep("sources");
   };
 
@@ -364,7 +435,7 @@ export function ClipPackStudio() {
     if (!url || url.startsWith("blob:")) {
       setError(
         uploadName
-          ? "Upload is local only for now — use a public video URL for the engine job, or enable upload API later."
+          ? "Upload is local only for now — use a public video URL for the engine job."
           : "Add a video URL before starting the clip job.",
       );
       return;
@@ -380,6 +451,7 @@ export function ClipPackStudio() {
         target_seconds: targetSeconds,
         platforms: [platform],
         style: [
+          brand?.name ? `brand:${brand.name}` : "",
           idea.slice(0, 240),
           lookingFor ? `want:${lookingFor}` : "",
           notAccepted ? `avoid:${notAccepted}` : "",
@@ -404,10 +476,11 @@ export function ClipPackStudio() {
         <div>
           <h1>Clip pack</h1>
           <p className="mx-studio-sub">
-            Paste requirements &amp; exclusions → AI idea + fit-check → sources → clip.
+            Brand defaults → paste brief → AI idea + fit → sources → clip.
           </p>
         </div>
         <div className="mx-steps">
+          {brand && <span className="mx-badge">Brand: {brand.name}</span>}
           {(["brief", "idea", "sources", "job"] as Step[]).map((s) => (
             <button
               key={s}
@@ -443,15 +516,32 @@ export function ClipPackStudio() {
               hidden
               onChange={(e) => onFile(e.target.files?.[0] || null)}
             />
-            <button type="button" className="mx-btn ghost" onClick={() => fileRef.current?.click()}>
+            <button
+              type="button"
+              className="mx-btn ghost"
+              onClick={() => fileRef.current?.click()}
+            >
               Upload video or song
             </button>
-            {uploadName && <span className="mx-muted">Selected: {uploadName}</span>}
+            {uploadName && (
+              <span className="mx-muted">Selected: {uploadName}</span>
+            )}
           </div>
 
-          <h2 className="mx-section-title">2. Brief — paste OK</h2>
+          <h2 className="mx-section-title">2. Brief — brand + paste</h2>
+          <div className="mx-desk-actions" style={{ marginBottom: 4 }}>
+            <button
+              type="button"
+              className="mx-btn ghost"
+              onClick={reloadBrandDefaults}
+            >
+              Load active brand defaults
+            </button>
+          </div>
           <p className="mx-muted">
-            Paste from Clipster or notes: one item per line, or commas / bullets. Use Paste buttons or Ctrl/Cmd+V.
+            {brand
+              ? `Using Brand kit “${brand.name}”. Paste more from Clipster anytime.`
+              : "No active brand — set one in Brand kit, or paste requirements below."}
           </p>
 
           <label>
@@ -505,7 +595,10 @@ export function ClipPackStudio() {
           <div className="mx-form-row">
             <label>
               Platform
-              <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
+              <select
+                value={platform}
+                onChange={(e) => setPlatform(e.target.value)}
+              >
                 <option value="shorts">YouTube Shorts</option>
                 <option value="reels">Instagram Reels</option>
                 <option value="tiktok">TikTok</option>
@@ -518,7 +611,9 @@ export function ClipPackStudio() {
                 min={8}
                 max={90}
                 value={targetSeconds}
-                onChange={(e) => setTargetSeconds(Number(e.target.value) || 30)}
+                onChange={(e) =>
+                  setTargetSeconds(Number(e.target.value) || 30)
+                }
               />
             </label>
             <label>
@@ -542,7 +637,11 @@ export function ClipPackStudio() {
             >
               {aiBusy ? "Thinking…" : "AI: create idea from brief"}
             </button>
-            <button type="button" className="mx-btn ghost" onClick={() => setStep("idea")}>
+            <button
+              type="button"
+              className="mx-btn ghost"
+              onClick={() => setStep("idea")}
+            >
               I’ll enter my own idea
             </button>
           </div>
@@ -618,10 +717,18 @@ export function ClipPackStudio() {
                 </div>
               )}
               <div className="mx-desk-actions">
-                <button type="button" className="mx-btn primary" onClick={acceptIdeaAndFind}>
+                <button
+                  type="button"
+                  className="mx-btn primary"
+                  onClick={acceptIdeaAndFind}
+                >
                   Accept &amp; find videos
                 </button>
-                <button type="button" className="mx-btn ghost" onClick={() => setStep("brief")}>
+                <button
+                  type="button"
+                  className="mx-btn ghost"
+                  onClick={() => setStep("brief")}
+                >
                   Edit brief
                 </button>
               </div>
@@ -638,10 +745,22 @@ export function ClipPackStudio() {
               <article key={s.id} className="mx-source-card">
                 <strong>{s.title}</strong>
                 <p className="mx-muted">{s.why}</p>
-                {s.durationHint && <span className="mx-badge">{s.durationHint}</span>}
-                <a href={s.url} target="_blank" rel="noreferrer" className="mx-link">
-                  {s.url.startsWith("blob:") ? "Local upload" : s.url}
-                </a>
+                {s.durationHint && (
+                  <span className="mx-badge">{s.durationHint}</span>
+                )}
+                {!s.url.startsWith("data:") && (
+                  <a
+                    href={s.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mx-link"
+                  >
+                    {s.url.startsWith("blob:") ? "Local upload" : s.url}
+                  </a>
+                )}
+                {s.url.startsWith("data:") && (
+                  <span className="mx-muted">Brand library asset (local)</span>
+                )}
               </article>
             ))}
           </div>
@@ -654,7 +773,11 @@ export function ClipPackStudio() {
             >
               {busy ? "Starting…" : "Start clip job"}
             </button>
-            <button type="button" className="mx-btn ghost" onClick={() => setStep("idea")}>
+            <button
+              type="button"
+              className="mx-btn ghost"
+              onClick={() => setStep("idea")}
+            >
               Back to idea
             </button>
           </div>
@@ -673,7 +796,10 @@ export function ClipPackStudio() {
               </div>
               {typeof job.progress === "number" && (
                 <div className="mx-boot-track" style={{ marginTop: 10 }}>
-                  <div className="mx-boot-fill" style={{ width: `${job.progress}%` }} />
+                  <div
+                    className="mx-boot-fill"
+                    style={{ width: `${job.progress}%` }}
+                  />
                 </div>
               )}
               {job.status === "error" && job.error && (
@@ -682,7 +808,11 @@ export function ClipPackStudio() {
               {job.status === "done" && (
                 <p className="mx-notes">
                   Done.{" "}
-                  <a href={videoUrlForJob(job.id)} target="_blank" rel="noreferrer">
+                  <a
+                    href={videoUrlForJob(job.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     Open output
                   </a>
                 </p>
@@ -700,7 +830,7 @@ export function ClipPackStudio() {
         .mx-studio-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
         .mx-studio-head h1 { margin: 0 0 4px; font-size: 22px; }
         .mx-studio-sub { margin: 0; color: var(--mx-muted, #8b9bb4); font-size: 13px; max-width: 440px; line-height: 1.45; }
-        .mx-steps { display: flex; flex-wrap: wrap; gap: 6px; }
+        .mx-steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .mx-step {
           border: 1px solid var(--mx-line, #2a3548); background: var(--mx-panel, #121826);
           color: inherit; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 11px;
