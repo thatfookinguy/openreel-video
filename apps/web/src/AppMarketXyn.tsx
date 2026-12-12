@@ -1,6 +1,7 @@
 /**
  * MarketXyn Studios — single product shell.
  * OpenReel timeline lives only inside Timeline bay.
+ * User brands (logos/clips) live in Brand kit — separate from product chrome.
  */
 import React, { lazy, Suspense, useCallback, useState } from "react";
 import { MarketXynShell } from "./components/marketxyn/MarketXynShell";
@@ -14,6 +15,7 @@ import { PublishHub } from "./components/editor/marketxyn/PublishHub";
 import { StoryScriptStudio } from "./components/editor/marketxyn/StoryScriptStudio";
 import { LandingOutlineStudio } from "./components/editor/marketxyn/LandingOutlineStudio";
 import { DigitalProductStudio } from "./components/editor/marketxyn/DigitalProductStudio";
+import { BrandStudio } from "./components/editor/marketxyn/BrandStudio";
 
 const OpenReelApp = lazy(() => import("./App"));
 
@@ -37,8 +39,8 @@ function SettingsPanel() {
     <div style={{ maxWidth: 520 }}>
       <h2 style={{ marginTop: 0 }}>Control room</h2>
       <p style={{ color: "var(--mx-muted)", fontSize: 13, lineHeight: 1.5 }}>
-        Engine powers clips, affiliate plan jobs, and queue. Bedrock model picks
-        live in the gateway package; AWS credentials stay on the API server.
+        Engine powers clips and jobs. OpenRouter powers Operator + Clip Pack AI
+        via the API server. Your customer brands live under Brand kit.
       </p>
       <label style={{ display: "block", fontSize: 12, marginTop: 16 }}>
         MarketXyn Engine URL
@@ -62,8 +64,7 @@ function SettingsPanel() {
         />
       </label>
       <p style={{ fontSize: 12, color: "var(--mx-muted)", marginTop: 12 }}>
-        Default <code>http://127.0.0.1:8741</code> — run{" "}
-        <code>python main.py</code> in the engine folder.
+        Default <code>http://127.0.0.1:8741</code>
       </p>
     </div>
   );
@@ -107,6 +108,7 @@ export default function AppMarketXyn() {
         renderSettings={() => <SettingsPanel />}
         renderVideo={() => <StoryScriptStudio />}
         renderWeb={() => <LandingOutlineStudio />}
+        renderBrand={() => <BrandStudio />}
       />
     </>
   );

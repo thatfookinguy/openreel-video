@@ -18,6 +18,7 @@ type Props = {
   renderSettings?: RenderFn;
   renderVideo?: RenderFn;
   renderWeb?: RenderFn;
+  renderBrand?: RenderFn;
 };
 
 const SECTION_ORDER = ["desk", "produce", "grow", "system"] as const;
@@ -34,15 +35,17 @@ export function MarketXynShell({
   renderSettings,
   renderVideo,
   renderWeb,
+  renderBrand,
 }: Props) {
   const [studio, setStudio] = useState<MxStudioId>(initialStudio);
-
   const go = useCallback((id: MxStudioId) => setStudio(id), []);
 
   const body = (() => {
     switch (studio) {
       case "home":
         return <MarketXynHome onNavigate={go} onDeskPrompt={onDeskPrompt} />;
+      case "brand":
+        return renderBrand?.() ?? <Placeholder name="Brand kit" />;
       case "affiliate":
         return renderAffiliate?.() ?? <Placeholder name="Ad Pack" />;
       case "clips":
@@ -88,8 +91,7 @@ export function MarketXynShell({
                   key={item.id}
                   type="button"
                   className={
-                    "mx-rail-item" +
-                    (studio === item.id ? " active" : "")
+                    "mx-rail-item" + (studio === item.id ? " active" : "")
                   }
                   onClick={() => go(item.id)}
                   title={item.blurb}

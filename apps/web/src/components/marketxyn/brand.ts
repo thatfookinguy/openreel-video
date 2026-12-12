@@ -1,4 +1,4 @@
-/** MarketXyn Studios — name, voice, nav */
+/** MarketXyn Studios — product chrome + nav (not user brand kits) */
 export const MX_BRAND = {
   name: "MarketXyn Studios",
   shortName: "MarketXyn",
@@ -22,7 +22,8 @@ export type MxStudioId =
   | "offers"
   | "settings"
   | "publish"
-  | "products";
+  | "products"
+  | "brand";
 
 export type MxNavItem = {
   id: MxStudioId;
@@ -40,6 +41,14 @@ export const MX_NAV: MxNavItem[] = [
     icon: "◈",
     section: "desk",
     blurb: "Prompt the studio, jump into work.",
+    native: true,
+  },
+  {
+    id: "brand",
+    label: "Brand kit",
+    icon: "◐",
+    section: "desk",
+    blurb: "Your logos, clips, voice — not the software name.",
     native: true,
   },
   {
@@ -63,7 +72,7 @@ export const MX_NAV: MxNavItem[] = [
     label: "Clip pack",
     icon: "▹",
     section: "produce",
-    blurb: "YouTube/URL → highlights + captions.",
+    blurb: "Brief → idea fit-check → sources → clips.",
     native: true,
   },
   {
@@ -79,7 +88,7 @@ export const MX_NAV: MxNavItem[] = [
     label: "Digital products",
     icon: "▦",
     section: "produce",
-    blurb: "Coloring books, guides, checklists from a brief.",
+    blurb: "Coloring books, guides — with your brand assets.",
     native: true,
   },
   {
@@ -115,9 +124,9 @@ export const MX_NAV: MxNavItem[] = [
   },
 ];
 
-/** Infer studio from free-text desk prompt */
 export function routeDeskPrompt(text: string): MxStudioId {
   const t = text.toLowerCase();
+  if (/brand kit|my logo|our brand/.test(t)) return "brand";
   if (/youtube\.com|youtu\.be|clip|short|repost|tiktok/.test(t)) return "clips";
   if (/publish|caption|instagram|reddit|pinterest|post to/.test(t)) return "publish";
   if (/coloring|ebook|checklist|digital product|gumroad|etsy/.test(t)) return "products";
