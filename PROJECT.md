@@ -31,7 +31,10 @@ apps/web/
     lib/operator/                 # local operator helpers
   server/
     mx-api-server.mjs             # Operator API → Modal / OpenRouter
-  public/brand/                   # MarketXyn product logos/splash
+  public/
+    manifest.json                 # MarketXyn PWA (APK / TWA)
+    .well-known/assetlinks.json   # Android TWA verification stub
+    brand/                        # MarketXyn product logos/splash
 
 engine/
   config/settings.py              # LLM_PROVIDER, keys
@@ -49,6 +52,8 @@ packages/
 docs/
   MARKETXYN_AI.md                 # AI wiring notes
   AUTOMATION.md                   # scheduled / Grok automation runbook
+  ANDROID.md                      # Bubblewrap TWA APK build
+  MARKETXYN_STATUS.md             # feature + APK checklist
 
 PROJECT.md                        # this file — always read first
 ```
@@ -96,6 +101,7 @@ cd engine && cp .env.example .env && pip install -r requirements.txt && python m
 5. Clip pack brief: support bulk paste for requirements + exclusions.
 6. Mobile: responsive desk first; Timeline is secondary on small screens.
 7. Push small, focused commits. Summarize what changed in the commit message.
+8. Android APK = Bubblewrap TWA against hosted desk (`docs/ANDROID.md`). Package `com.marketxyn.studios`.
 
 ---
 
@@ -105,9 +111,10 @@ cd engine && cp .env.example .env && pip install -r requirements.txt && python m
 2. Engine clip job: URL → real output file
 3. Upload path for local video/song to engine
 4. Brand defaults auto-fill Clip Pack + Ad Pack
-5. Base44 / phone preview + secrets
-6. Dream and Doodle / Fookin Clipped product modes
-7. Cloud persist brands (leave localStorage until then)
+5. Deploy desk HTTPS + Bubblewrap test APK
+6. Base44 / phone preview + secrets
+7. Dream and Doodle / Fookin Clipped product modes
+8. Cloud persist brands (leave localStorage until then)
 
 ---
 
@@ -117,6 +124,7 @@ cd engine && cp .env.example .env && pip install -r requirements.txt && python m
 - [ ] Clip pack: paste brief → AI idea → fit score → job on public URL
 - [ ] Brand kit: logo + clip attach on Digital products
 - [ ] Phone can open published desk URL and use Operator
+- [ ] Test APK installs MarketXyn desk (see `docs/ANDROID.md`)
 
 ---
 
@@ -126,3 +134,4 @@ cd engine && cp .env.example .env && pip install -r requirements.txt && python m
 - Rename the whole product to a customer brand
 - Re-enable Bedrock until AWS account is ready
 - Treat Timeline as required for mobile MVP
+- Commit keystores or Bubblewrap passwords
